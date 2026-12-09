@@ -39,6 +39,8 @@ Thumbs.db
 *.tif
 *.tiff
 *.ico
+# README용 소개 그림은 예외
+!docs/media/*.gif
 
 # Project data and generated results
 data/

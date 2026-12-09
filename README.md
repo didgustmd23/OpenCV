@@ -1,5 +1,9 @@
 # OpenCV 파노라마 · 객체 검출 프로젝트
 
+![파노라마 합성과 객체 검출 흐름: 특징점 매칭 → RANSAC → 파노라마 → 타일 탐색 → 물체 검출](docs/media/panorama_pipeline.gif)
+
+처리 흐름 요약입니다. 장면은 최종 보고서([docs/FinalReport.html](docs/FinalReport.html))의 set01·ALIKED 결과 그림에서 잘라 만들었습니다.
+
 ## 1. 주제
 
 특징점 매칭과 호모그래피를 이용해 연속 사진을 파노라마로 합성하고, 완성된 파노라마에서 기준 물체의 위치를 검출하는 프로젝트입니다. SIFT·ORB·ALIKED 방법의 매칭 정확도와 실행 시간을 비교하고, 회전·크기·조명 변화에 대한 검출 성능도 실험합니다. 과제 안내의 AKAZE는 현재 OpenCV 5.0 환경에서 사용할 수 없어 ALIKED로 대체했습니다.
