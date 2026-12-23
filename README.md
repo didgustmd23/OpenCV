@@ -1,8 +1,72 @@
 # OpenCV 파노라마 · 객체 검출 프로젝트
 
+연속 사진을 파노라마로 합성하고 그 안에서 기준 물체의 위치를 찾는 프로젝트입니다. SIFT·ORB·ALIKED 세 방법의 정확도와 속도를 비교했습니다.
+
 ![파노라마 합성과 객체 검출 흐름: 특징점 매칭 → RANSAC → 파노라마 → 타일 탐색 → 물체 검출](docs/media/panorama_pipeline.gif)
 
 처리 흐름 요약입니다. 장면은 최종 보고서([docs/FinalReport.html](docs/FinalReport.html))의 set01·ALIKED 결과 그림에서 잘라 만들었습니다.
+
+## 한눈에 보기
+
+### 처리 흐름
+
+```mermaid
+flowchart LR
+    A[연속 사진<br>data/setNN] --> B[특징점 추출·매칭<br>SIFT · ORB · ALIKED]
+    B --> C[RANSAC 호모그래피]
+    C --> D[파노라마 합성<br>워핑 · 페더 블렌딩]
+    D --> E[검출용 축소<br>긴 변 3072px]
+    R[기준 물체<br>target.jpg] --> F
+    E --> F[Coarse 타일 탐색<br>512px]
+    F --> G[Fine 타일 재탐색<br>256px, 상위 후보만]
+    G --> H[RANSAC Inlier 검사]
+    H --> I[물체 외곽 Polygon<br>원본 좌표로 복원]
+```
+
+- 파노라마 합성: `src/panorama/` (담당 김보성)
+- 객체 검출: `src/detection/` (담당 양현승)
+- SIFT·ORB는 BFMatcher + Lowe Ratio Test, ALIKED는 LightGlue로 매칭합니다.
+
+### 결과 요약
+
+객체 검출: 파노라마 5개 세트 × 조건 7가지(기준, 회전 ±30°, 크기 75%·125%, 밝기 70%·130%) × 방법 3가지 = 105회. CPU 실행, 검출용 파노라마 긴 변 3072px.
+
+| 방법 | 성공 횟수 | 성공률 | 평균 탐색 시간 |
+| --- | ---: | ---: | ---: |
+| SIFT | 34 / 35 | 97.1% | 0.380초 |
+| ORB | 29 / 35 | 82.9% | 0.268초 |
+| ALIKED | 35 / 35 | 100.0% | 36.089초 |
+| 전체 | 98 / 105 | 93.3% | |
+
+파노라마 합성: 5개 세트의 인접 사진 쌍 15개에서 평균 RANSAC Inlier 비율은 ORB 86.2%, ALIKED 83.2%, SIFT 80.6%였습니다.
+
+- SIFT는 30° 회전 조건의 한 세트에서만 실패했고, ORB는 크기 변화에 가장 민감했습니다. ALIKED는 모든 조건에서 성공했지만 CPU에서 가장 느렸습니다.
+- 직접 찍은 사진 두 세트(cafeteria, roof)는 직접 구현한 합성이 호모그래피 누적 단계에서 실패했습니다.
+- 그래프, 조건별 수치, 실패 사례 분석은 최종 보고서([FinalReport.ipynb](FinalReport.ipynb), [docs/FinalReport.html](docs/FinalReport.html))에 있습니다.
+
+### 실행 환경
+
+| 항목 | 내용 |
+| --- | --- |
+| OS | Windows (아래 명령은 PowerShell 기준) |
+| Python | 3.10 (보고서 노트북 커널 3.10.21) |
+| 주요 패키지 | `opencv-python==5.0.0.93`, `numpy==2.2.6`, `pandas==2.3.3`, `matplotlib==3.10.9` |
+| GPU | 기본 실행은 CPU만 사용합니다. GPU 실험은 별도 환경(PyTorch 2.7.1 + CUDA 12.8, NVIDIA GPU)이며 [src/gpu_experiment/README.md](src/gpu_experiment/README.md)를 따릅니다 |
+| ROS | 사용하지 않습니다 |
+
+### 빠른 실행
+
+```powershell
+git clone https://github.com/didgustmd23/OpenCV.git
+cd OpenCV
+python -m pip install -r requirements.txt
+# 연속 사진을 data/set01/ 에 01.jpg, 02.jpg ... 로, 기준 물체를 data/objects/set01/target.jpg 로 넣은 뒤
+python -m src.cli.pipeline --input data/set01 --reference data/objects/set01/target.jpg --method sift --max-side 1024
+```
+
+- 실험에 쓴 사진은 저장소에 들어 있지 않습니다(`data/`는 빈 폴더). 위 경로에 사진을 직접 넣어야 합니다.
+- ALIKED·LightGlue 모델(ONNX)은 `models/`에 들어 있어 따로 받지 않아도 됩니다.
+- 자세한 실행 방법은 [4. 실행 방법](#4-실행-방법)에 있습니다.
 
 ## 1. 주제
 
@@ -257,3 +321,12 @@ from src.cli.result_cleanup import clear_results
 targets = clear_results()             # 삭제 대상 확인
 clear_results(dry_run=False)          # 확인 후 실제 삭제
 ```
+
+## 9. 참고 자료와 출처
+
+- [OpenCV](https://opencv.org/) 5.0: SIFT·ORB 특징점, `BFMatcher`, `findHomography`(RANSAC), `warpPerspective`, 비교용 `cv2.Stitcher_create()`, ALIKED·`LightGlueMatcher`(ONNX 모델 실행)
+- ALIKED: Zhao et al., "ALIKED: A Lighter Keypoint and Descriptor Extraction Network via Deformable Transformation" (2023)
+- LightGlue: Lindenberger et al., "LightGlue: Local Feature Matching at Light Speed" (ICCV 2023), GPU 실험은 [cvg/LightGlue](https://github.com/cvg/LightGlue) 구현 사용
+- Lowe Ratio Test: D. Lowe, "Distinctive Image Features from Scale-Invariant Keypoints" (IJCV 2004)
+- GPU 실험: [PyTorch](https://pytorch.org/), [Kornia](https://kornia.org/)
+- 데이터: 파노라마 교육용 자료 5개 세트와 직접 찍은 사진 2개 세트(cafeteria, roof)
